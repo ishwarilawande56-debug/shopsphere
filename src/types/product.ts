@@ -33,3 +33,20 @@ export interface ProductQuery {
   sort: ProductSort;
   page: number;
 }
+
+export interface Review {
+  rating: number;
+  comment: string;
+  date: string;
+  reviewerName: string;
+  reviewerEmail: string;
+}
+
+export interface ProductDetail extends Product {
+  sku?: string;
+  availabilityStatus?: string;
+  shippingInformation?: string;
+  warrantyInformation?: string;
+  returnPolicy?: string;
+  reviews?: Review[];
+}

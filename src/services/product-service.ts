@@ -1,5 +1,6 @@
 import type {
   Category,
+  ProductDetail,
   ProductQuery,
   ProductsResponse,
 } from "@/types/product";
@@ -40,6 +41,16 @@ export async function fetchProducts(
     throw new Error("Could not load products");
   }
   return (await res.json()) as ProductsResponse;
+}
+
+export async function fetchProduct(id: number): Promise<ProductDetail> {
+  const res = await fetch(`${BASE_URL}/products/${id}`);
+  if (!res.ok) {
+    throw new Error(
+      res.status === 404 ? "Product not found" : "Could not load product"
+    );
+  }
+  return (await res.json()) as ProductDetail;
 }
 
 export async function fetchCategories(): Promise<Category[]> {
