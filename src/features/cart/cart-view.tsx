@@ -1,10 +1,20 @@
 "use client";
 
 import { useState, useSyncExternalStore } from "react";
+import type { FormEvent } from "react";
 import Link from "next/link";
 import { useCartStore } from "@/store/cart-store";
+import { validateCoupon } from "@/lib/coupons";
+import {
+  FREE_SHIPPING_THRESHOLD,
+  TAX_RATE,
+  calculateTotals,
+} from "@/lib/cart-pricing";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 
 const subscribe = () => () => {};
+const money = (value: number) => `$${value.toFixed(2)}`;
 
 export function CartView() {
   // the cart is read from localStorage, so wait until the browser has mounted
@@ -14,11 +24,16 @@ export function CartView() {
     () => false
   );
   const items = useCartStore((state) => state.items);
+  const coupon = useCartStore((state) => state.coupon);
   const setQuantity = useCartStore((state) => state.setQuantity);
   const removeItem = useCartStore((state) => state.removeItem);
+  const applyCoupon = useCartStore((state) => state.applyCoupon);
+  const removeCoupon = useCartStore((state) => state.removeCoupon);
   const [limitMessages, setLimitMessages] = useState<Record<number, string>>(
     {}
   );
+  const [couponInput, setCouponInput] = useState("");
+  const [couponError, setCouponError] = useState("");
 
   if (!mounted) {
     return (
@@ -46,9 +61,15 @@ export function CartView() {
   }
 
   const itemCount = items.reduce((total, item) => total + item.quantity, 0);
-  const subtotal = items.reduce(
+  const rawSubtotal = items.reduce(
     (total, item) => total + item.price * item.quantity,
     0
+  );
+  const couponActive = coupon !== null && rawSubtotal >= coupon.minSubtotal;
+  const totals = calculateTotals(items, couponActive ? coupon : null);
+  const amountToFreeShipping = Math.max(
+    0,
+    FREE_SHIPPING_THRESHOLD - (totals.subtotal - totals.discount)
   );
 
   function changeQuantity(productId: number, stock: number, quantity: number) {
@@ -64,11 +85,23 @@ export function CartView() {
     });
   }
 
+  function handleApplyCoupon(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const result = validateCoupon(couponInput, rawSubtotal);
+    if (result.ok) {
+      applyCoupon(result.coupon);
+      setCouponInput("");
+      setCouponError("");
+    } else {
+      setCouponError(result.error);
+    }
+  }
+
   return (
     <main className="mx-auto max-w-6xl p-4">
       <h1 className="mb-6 text-2xl font-bold">Shopping cart ({itemCount})</h1>
 
-      <div className="grid gap-8 md:grid-cols-[1fr_320px]">
+      <div className="grid gap-8 md:grid-cols-[1fr_340px]">
         <ul className="space-y-4">
           {items.map((item) => (
             <li
@@ -89,7 +122,7 @@ export function CartView() {
                   {item.title}
                 </Link>
                 <p className="text-sm text-gray-500">
-                  ${item.price.toFixed(2)} each
+                  {money(item.price)} each
                 </p>
                 <div className="flex items-center gap-4">
                   <div
@@ -143,7 +176,7 @@ export function CartView() {
                 )}
               </div>
               <p className="font-semibold">
-                ${(item.price * item.quantity).toFixed(2)}
+                {money(item.price * item.quantity)}
               </p>
             </li>
           ))}
@@ -151,9 +184,86 @@ export function CartView() {
 
         <aside className="h-fit rounded-lg border p-4">
           <h2 className="mb-3 text-lg font-semibold">Order summary</h2>
-          <div className="flex justify-between text-sm">
-            <span>Subtotal ({itemCount} items)</span>
-            <span>${subtotal.toFixed(2)}</span>
+
+          <div className="space-y-2 text-sm">
+            <div className="flex justify-between">
+              <span>Subtotal ({itemCount} items)</span>
+              <span>{money(totals.subtotal)}</span>
+            </div>
+            {totals.discount > 0 && (
+              <div className="flex justify-between text-green-700">
+                <span>Discount ({coupon?.code})</span>
+                <span>−{money(totals.discount)}</span>
+              </div>
+            )}
+            <div className="flex justify-between">
+              <span>Shipping</span>
+              <span>
+                {totals.shipping === 0 ? "Free" : money(totals.shipping)}
+              </span>
+            </div>
+            {totals.shipping > 0 && (
+              <p className="text-xs text-gray-500">
+                Add {money(amountToFreeShipping)} more for free shipping.
+              </p>
+            )}
+            <div className="flex justify-between">
+              <span>Tax ({Math.round(TAX_RATE * 100)}%)</span>
+              <span>{money(totals.tax)}</span>
+            </div>
+            <div className="flex justify-between border-t pt-2 text-base font-semibold">
+              <span>Total</span>
+              <span>{money(totals.total)}</span>
+            </div>
+          </div>
+
+          <div className="mt-4 border-t pt-4">
+            {coupon ? (
+              <div className="flex items-center justify-between gap-2 text-sm">
+                <span>
+                  Coupon <strong>{coupon.code}</strong>: {coupon.description}
+                </span>
+                <button
+                  type="button"
+                  onClick={removeCoupon}
+                  className="text-red-600 hover:underline"
+                >
+                  Remove
+                </button>
+              </div>
+            ) : (
+              <form onSubmit={handleApplyCoupon} className="flex gap-2">
+                <label htmlFor="coupon" className="sr-only">
+                  Coupon code
+                </label>
+                <Input
+                  id="coupon"
+                  value={couponInput}
+                  placeholder="Coupon code"
+                  onChange={(e) => {
+                    setCouponInput(e.target.value);
+                    setCouponError("");
+                  }}
+                />
+                <Button type="submit" variant="outline">
+                  Apply
+                </Button>
+              </form>
+            )}
+            {couponError && (
+              <p role="alert" className="mt-2 text-sm text-red-600">
+                {couponError}
+              </p>
+            )}
+            {coupon && !couponActive && (
+              <p role="status" className="mt-2 text-sm text-amber-700">
+                Coupon {coupon.code} is paused: it needs a subtotal of at least{" "}
+                {money(coupon.minSubtotal)}.
+              </p>
+            )}
+            <p className="mt-2 text-xs text-gray-500">
+              Try: WELCOME10, SAVE5, FREESHIP
+            </p>
           </div>
         </aside>
       </div>

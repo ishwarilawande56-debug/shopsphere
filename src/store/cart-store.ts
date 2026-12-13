@@ -1,15 +1,18 @@
 import { create } from "zustand";
 import { persist } from "zustand/middleware";
-import type { CartItem } from "@/types/cart";
+import type { CartItem, Coupon } from "@/types/cart";
 
 export type AddResult = "added" | "clamped" | "out-of-stock";
 export type QuantityResult = "ok" | "clamped";
 
 interface CartState {
   items: CartItem[];
+  coupon: Coupon | null;
   addItem: (item: Omit<CartItem, "quantity">, quantity: number) => AddResult;
   setQuantity: (productId: number, quantity: number) => QuantityResult;
   removeItem: (productId: number) => void;
+  applyCoupon: (coupon: Coupon) => void;
+  removeCoupon: () => void;
   clearCart: () => void;
 }
 
@@ -17,6 +20,7 @@ export const useCartStore = create<CartState>()(
   persist(
     (set, get) => ({
       items: [],
+      coupon: null,
 
       addItem: (item, quantity) => {
         if (item.stock <= 0) return "out-of-stock";
@@ -57,7 +61,9 @@ export const useCartStore = create<CartState>()(
       removeItem: (productId) =>
         set({ items: get().items.filter((i) => i.productId !== productId) }),
 
-      clearCart: () => set({ items: [] }),
+      applyCoupon: (coupon) => set({ coupon }),
+      removeCoupon: () => set({ coupon: null }),
+      clearCart: () => set({ items: [], coupon: null }),
     }),
     { name: "shopsphere-cart" }
   )
