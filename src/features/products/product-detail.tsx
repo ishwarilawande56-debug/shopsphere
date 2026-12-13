@@ -6,6 +6,7 @@ import { useParams } from "next/navigation";
 import { useProduct } from "@/hooks/use-products";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { AddToCart } from "@/features/cart/add-to-cart";
 
 export function ProductDetail() {
   const params = useParams<{ id: string }>();
@@ -135,6 +136,8 @@ export function ProductDetail() {
               ))}
             </div>
           )}
+
+          <AddToCart product={product} />
 
           <dl className="mt-2 space-y-1 text-sm text-gray-600">
             {product.shippingInformation && (
