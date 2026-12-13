@@ -6,6 +6,10 @@ export const TAX_RATE = 0.08;
 
 const round2 = (value: number) => Math.round(value * 100) / 100;
 
+export function unitPriceOf(price: number, discountPercentage: number): number {
+  return round2(price * (1 - discountPercentage / 100));
+}
+
 export function calculateTotals(
   items: CartItem[],
   coupon: Coupon | null

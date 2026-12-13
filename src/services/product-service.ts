@@ -8,6 +8,13 @@ import type {
 const BASE_URL = "https://dummyjson.com";
 export const PAGE_SIZE = 12;
 
+export class ProductNotFoundError extends Error {
+  constructor() {
+    super("Product not found");
+    this.name = "ProductNotFoundError";
+  }
+}
+
 const SORT_PARAMS = {
   "price-asc": { sortBy: "price", order: "asc" },
   "price-desc": { sortBy: "price", order: "desc" },
@@ -45,10 +52,11 @@ export async function fetchProducts(
 
 export async function fetchProduct(id: number): Promise<ProductDetail> {
   const res = await fetch(`${BASE_URL}/products/${id}`);
+  if (res.status === 404) {
+    throw new ProductNotFoundError();
+  }
   if (!res.ok) {
-    throw new Error(
-      res.status === 404 ? "Product not found" : "Could not load product"
-    );
+    throw new Error("Could not load product");
   }
   return (await res.json()) as ProductDetail;
 }

@@ -13,6 +13,7 @@ interface CartState {
   addItem: (item: Omit<CartItem, "quantity">, quantity: number) => AddResult;
   setQuantity: (productId: number, quantity: number) => QuantityResult;
   removeItem: (productId: number) => void;
+  acceptLatest: (productId: number, price: number, stock: number) => void;
   saveForLater: (productId: number) => void;
   moveToCart: (productId: number) => MoveResult;
   removeSaved: (productId: number) => void;
@@ -66,6 +67,20 @@ export const useCartStore = create<CartState>()(
 
       removeItem: (productId) =>
         set({ items: get().items.filter((i) => i.productId !== productId) }),
+
+      acceptLatest: (productId, price, stock) =>
+        set({
+          items: get().items.map((i) =>
+            i.productId === productId
+              ? {
+                  ...i,
+                  price,
+                  stock,
+                  quantity: Math.max(1, Math.min(i.quantity, stock)),
+                }
+              : i
+          ),
+        }),
 
       saveForLater: (productId) => {
         const item = get().items.find((i) => i.productId === productId);

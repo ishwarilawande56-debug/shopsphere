@@ -4,6 +4,7 @@ import { useState, useSyncExternalStore } from "react";
 import type { FormEvent } from "react";
 import Link from "next/link";
 import { useCartStore } from "@/store/cart-store";
+import { useCartSync } from "@/hooks/use-cart-sync";
 import { validateCoupon } from "@/lib/coupons";
 import {
   FREE_SHIPPING_THRESHOLD,
@@ -28,11 +29,13 @@ export function CartView() {
   const coupon = useCartStore((state) => state.coupon);
   const setQuantity = useCartStore((state) => state.setQuantity);
   const removeItem = useCartStore((state) => state.removeItem);
+  const acceptLatest = useCartStore((state) => state.acceptLatest);
   const saveForLater = useCartStore((state) => state.saveForLater);
   const moveToCart = useCartStore((state) => state.moveToCart);
   const removeSaved = useCartStore((state) => state.removeSaved);
   const applyCoupon = useCartStore((state) => state.applyCoupon);
   const removeCoupon = useCartStore((state) => state.removeCoupon);
+  const sync = useCartSync(mounted ? items : []);
   const [limitMessages, setLimitMessages] = useState<Record<number, string>>(
     {}
   );
@@ -188,98 +191,178 @@ export function CartView() {
     0,
     FREE_SHIPPING_THRESHOLD - (totals.subtotal - totals.discount)
   );
+  const hasBlockingIssue = items.some((item) => {
+    const kind = sync.statuses[item.productId]?.kind;
+    return (
+      kind === "unavailable" || kind === "out-of-stock" || kind === "changed"
+    );
+  });
 
   return (
     <main className="mx-auto max-w-6xl p-4">
       <h1 className="mb-6 text-2xl font-bold">Shopping cart ({itemCount})</h1>
       {noticeBox}
 
+      {sync.hasStale && (
+        <div
+          role="alert"
+          className="mb-4 flex items-center justify-between gap-3 rounded-md border border-amber-300 bg-amber-50 p-3 text-sm text-amber-800"
+        >
+          <span>
+            We couldn&apos;t check the latest prices and stock. Showing your
+            saved cart details.
+          </span>
+          <Button
+            variant="outline"
+            onClick={sync.retry}
+            disabled={sync.isFetching}
+          >
+            {sync.isFetching ? "Retrying…" : "Retry"}
+          </Button>
+        </div>
+      )}
+
       <div className="grid gap-8 md:grid-cols-[1fr_340px]">
         <ul className="space-y-4">
-          {items.map((item) => (
-            <li
-              key={item.productId}
-              className="flex gap-4 rounded-lg border p-3"
-            >
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img
-                src={item.thumbnail}
-                alt=""
-                className="h-20 w-20 rounded bg-gray-100 object-cover"
-              />
-              <div className="flex flex-1 flex-col gap-2">
-                <Link
-                  href={`/products/${item.productId}`}
-                  className="font-medium hover:underline"
-                >
-                  {item.title}
-                </Link>
-                <p className="text-sm text-gray-500">
-                  {money(item.price)} each
-                </p>
-                <div className="flex flex-wrap items-center gap-4">
-                  <div
-                    role="group"
-                    aria-label={`Quantity for ${item.title}`}
-                    className="flex items-center rounded-md border"
+          {items.map((item) => {
+            const status = sync.statuses[item.productId];
+            return (
+              <li
+                key={item.productId}
+                className="flex gap-4 rounded-lg border p-3"
+              >
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img
+                  src={item.thumbnail}
+                  alt=""
+                  className="h-20 w-20 rounded bg-gray-100 object-cover"
+                />
+                <div className="flex flex-1 flex-col gap-2">
+                  <Link
+                    href={`/products/${item.productId}`}
+                    className="font-medium hover:underline"
                   >
+                    {item.title}
+                  </Link>
+                  <p className="text-sm text-gray-500">
+                    {money(item.price)} each
+                  </p>
+                  <div className="flex flex-wrap items-center gap-4">
+                    <div
+                      role="group"
+                      aria-label={`Quantity for ${item.title}`}
+                      className="flex items-center rounded-md border"
+                    >
+                      <button
+                        type="button"
+                        aria-label={`Decrease quantity of ${item.title}`}
+                        disabled={item.quantity <= 1}
+                        onClick={() =>
+                          changeQuantity(
+                            item.productId,
+                            item.stock,
+                            item.quantity - 1
+                          )
+                        }
+                        className="px-3 py-1 disabled:opacity-40"
+                      >
+                        −
+                      </button>
+                      <span className="min-w-8 text-center">
+                        {item.quantity}
+                      </span>
+                      <button
+                        type="button"
+                        aria-label={`Increase quantity of ${item.title}`}
+                        onClick={() =>
+                          changeQuantity(
+                            item.productId,
+                            item.stock,
+                            item.quantity + 1
+                          )
+                        }
+                        className="px-3 py-1"
+                      >
+                        +
+                      </button>
+                    </div>
                     <button
                       type="button"
-                      aria-label={`Decrease quantity of ${item.title}`}
-                      disabled={item.quantity <= 1}
-                      onClick={() =>
-                        changeQuantity(
-                          item.productId,
-                          item.stock,
-                          item.quantity - 1
-                        )
-                      }
-                      className="px-3 py-1 disabled:opacity-40"
+                      onClick={() => handleSaveForLater(item.productId)}
+                      className="text-sm underline"
                     >
-                      −
+                      Save for later
                     </button>
-                    <span className="min-w-8 text-center">{item.quantity}</span>
                     <button
                       type="button"
-                      aria-label={`Increase quantity of ${item.title}`}
-                      onClick={() =>
-                        changeQuantity(
-                          item.productId,
-                          item.stock,
-                          item.quantity + 1
-                        )
-                      }
-                      className="px-3 py-1"
+                      onClick={() => removeItem(item.productId)}
+                      className="text-sm text-red-600 hover:underline"
                     >
-                      +
+                      Remove
                     </button>
                   </div>
-                  <button
-                    type="button"
-                    onClick={() => handleSaveForLater(item.productId)}
-                    className="text-sm underline"
-                  >
-                    Save for later
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => removeItem(item.productId)}
-                    className="text-sm text-red-600 hover:underline"
-                  >
-                    Remove
-                  </button>
+
+                  {limitMessages[item.productId] && (
+                    <p role="status" className="text-sm text-amber-700">
+                      {limitMessages[item.productId]}
+                    </p>
+                  )}
+
+                  {status?.kind === "unavailable" && (
+                    <p role="alert" className="text-sm text-red-600">
+                      This product is no longer available. Remove it to
+                      continue to checkout.
+                    </p>
+                  )}
+
+                  {status?.kind === "out-of-stock" && (
+                    <p role="alert" className="text-sm text-red-600">
+                      This product is out of stock. Remove it or save it for
+                      later to continue to checkout.
+                    </p>
+                  )}
+
+                  {status?.kind === "changed" && (
+                    <div
+                      role="alert"
+                      className="rounded-md bg-amber-50 p-3 text-sm text-amber-800"
+                    >
+                      <ul className="list-disc pl-4">
+                        {status.latestPrice !== item.price && (
+                          <li>
+                            Price changed from {money(item.price)} to{" "}
+                            {money(status.latestPrice)}.
+                          </li>
+                        )}
+                        {item.quantity > status.latestStock && (
+                          <li>
+                            Only {status.latestStock} available now, and you
+                            have {item.quantity} in your cart.
+                          </li>
+                        )}
+                      </ul>
+                      <Button
+                        variant="outline"
+                        className="mt-2"
+                        onClick={() =>
+                          acceptLatest(
+                            item.productId,
+                            status.latestPrice,
+                            status.latestStock
+                          )
+                        }
+                      >
+                        Accept changes
+                      </Button>
+                    </div>
+                  )}
                 </div>
-                {limitMessages[item.productId] && (
-                  <p role="status" className="text-sm text-amber-700">
-                    {limitMessages[item.productId]}
-                  </p>
-                )}
-              </div>
-              <p className="font-semibold">
-                {money(item.price * item.quantity)}
-              </p>
-            </li>
-          ))}
+                <p className="font-semibold">
+                  {money(item.price * item.quantity)}
+                </p>
+              </li>
+            );
+          })}
         </ul>
 
         <aside className="h-fit rounded-lg border p-4">
@@ -364,6 +447,26 @@ export function CartView() {
             <p className="mt-2 text-xs text-gray-500">
               Try: WELCOME10, SAVE5, FREESHIP
             </p>
+          </div>
+
+          <div className="mt-4 border-t pt-4">
+            {hasBlockingIssue ? (
+              <>
+                <Button className="w-full" disabled>
+                  Proceed to checkout
+                </Button>
+                <p role="status" className="mt-2 text-sm text-red-600">
+                  Resolve the items marked above to continue.
+                </p>
+              </>
+            ) : (
+              <Link
+                href="/checkout"
+                className="block rounded-md bg-black px-4 py-2 text-center text-sm text-white"
+              >
+                Proceed to checkout
+              </Link>
+            )}
           </div>
         </aside>
       </div>
