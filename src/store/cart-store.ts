@@ -4,13 +4,18 @@ import type { CartItem, Coupon } from "@/types/cart";
 
 export type AddResult = "added" | "clamped" | "out-of-stock";
 export type QuantityResult = "ok" | "clamped";
+export type MoveResult = "moved" | "clamped" | "out-of-stock";
 
 interface CartState {
   items: CartItem[];
+  saved: CartItem[];
   coupon: Coupon | null;
   addItem: (item: Omit<CartItem, "quantity">, quantity: number) => AddResult;
   setQuantity: (productId: number, quantity: number) => QuantityResult;
   removeItem: (productId: number) => void;
+  saveForLater: (productId: number) => void;
+  moveToCart: (productId: number) => MoveResult;
+  removeSaved: (productId: number) => void;
   applyCoupon: (coupon: Coupon) => void;
   removeCoupon: () => void;
   clearCart: () => void;
@@ -20,6 +25,7 @@ export const useCartStore = create<CartState>()(
   persist(
     (set, get) => ({
       items: [],
+      saved: [],
       coupon: null,
 
       addItem: (item, quantity) => {
@@ -60,6 +66,38 @@ export const useCartStore = create<CartState>()(
 
       removeItem: (productId) =>
         set({ items: get().items.filter((i) => i.productId !== productId) }),
+
+      saveForLater: (productId) => {
+        const item = get().items.find((i) => i.productId === productId);
+        if (!item) return;
+        set({
+          items: get().items.filter((i) => i.productId !== productId),
+          saved: [...get().saved.filter((i) => i.productId !== productId), item],
+        });
+      },
+
+      moveToCart: (productId) => {
+        const item = get().saved.find((i) => i.productId === productId);
+        if (!item || item.stock <= 0) return "out-of-stock";
+
+        const existing = get().items.find((i) => i.productId === productId);
+        const wanted = (existing?.quantity ?? 0) + item.quantity;
+        const finalQuantity = Math.min(wanted, item.stock);
+
+        set({
+          saved: get().saved.filter((i) => i.productId !== productId),
+          items: existing
+            ? get().items.map((i) =>
+                i.productId === productId ? { ...i, quantity: finalQuantity } : i
+              )
+            : [...get().items, { ...item, quantity: finalQuantity }],
+        });
+
+        return wanted > item.stock ? "clamped" : "moved";
+      },
+
+      removeSaved: (productId) =>
+        set({ saved: get().saved.filter((i) => i.productId !== productId) }),
 
       applyCoupon: (coupon) => set({ coupon }),
       removeCoupon: () => set({ coupon: null }),

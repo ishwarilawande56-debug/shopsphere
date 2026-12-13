@@ -24,14 +24,19 @@ export function CartView() {
     () => false
   );
   const items = useCartStore((state) => state.items);
+  const saved = useCartStore((state) => state.saved);
   const coupon = useCartStore((state) => state.coupon);
   const setQuantity = useCartStore((state) => state.setQuantity);
   const removeItem = useCartStore((state) => state.removeItem);
+  const saveForLater = useCartStore((state) => state.saveForLater);
+  const moveToCart = useCartStore((state) => state.moveToCart);
+  const removeSaved = useCartStore((state) => state.removeSaved);
   const applyCoupon = useCartStore((state) => state.applyCoupon);
   const removeCoupon = useCartStore((state) => state.removeCoupon);
   const [limitMessages, setLimitMessages] = useState<Record<number, string>>(
     {}
   );
+  const [notice, setNotice] = useState("");
   const [couponInput, setCouponInput] = useState("");
   const [couponError, setCouponError] = useState("");
 
@@ -43,19 +48,131 @@ export function CartView() {
     );
   }
 
+  function changeQuantity(productId: number, stock: number, quantity: number) {
+    const result = setQuantity(productId, quantity);
+    setLimitMessages((previous) => {
+      const next = { ...previous };
+      if (result === "clamped") {
+        next[productId] = `Only ${stock} in stock, so the quantity was set to ${stock}.`;
+      } else {
+        delete next[productId];
+      }
+      return next;
+    });
+  }
+
+  function handleSaveForLater(productId: number) {
+    const item = items.find((i) => i.productId === productId);
+    saveForLater(productId);
+    if (item) setNotice(`Saved "${item.title}" for later.`);
+  }
+
+  function handleMoveToCart(productId: number) {
+    const item = saved.find((i) => i.productId === productId);
+    const result = moveToCart(productId);
+    if (!item) return;
+    if (result === "out-of-stock") {
+      setNotice(`"${item.title}" is out of stock right now.`);
+    } else if (result === "clamped") {
+      setNotice(
+        `Moved "${item.title}" to your cart. The quantity was limited to ${item.stock} because of stock.`
+      );
+    } else {
+      setNotice(`Moved "${item.title}" to your cart.`);
+    }
+  }
+
+  function handleApplyCoupon(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const rawSubtotal = items.reduce(
+      (total, item) => total + item.price * item.quantity,
+      0
+    );
+    const result = validateCoupon(couponInput, rawSubtotal);
+    if (result.ok) {
+      applyCoupon(result.coupon);
+      setCouponInput("");
+      setCouponError("");
+    } else {
+      setCouponError(result.error);
+    }
+  }
+
+  const noticeBox = notice ? (
+    <p role="status" className="mb-4 rounded-md bg-gray-50 p-3 text-sm">
+      {notice}
+    </p>
+  ) : null;
+
+  const savedSection =
+    saved.length > 0 ? (
+      <section className="mt-10" aria-labelledby="saved-heading">
+        <h2 id="saved-heading" className="mb-4 text-xl font-semibold">
+          Saved for later ({saved.length})
+        </h2>
+        <ul className="space-y-3">
+          {saved.map((item) => (
+            <li
+              key={item.productId}
+              className="flex items-center gap-4 rounded-lg border p-3"
+            >
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                src={item.thumbnail}
+                alt=""
+                className="h-16 w-16 rounded bg-gray-100 object-cover"
+              />
+              <div className="flex-1">
+                <Link
+                  href={`/products/${item.productId}`}
+                  className="font-medium hover:underline"
+                >
+                  {item.title}
+                </Link>
+                <p className="text-sm text-gray-500">
+                  {money(item.price)} · {item.quantity} saved
+                </p>
+                {item.stock <= 0 && (
+                  <p className="text-sm text-red-600">Out of stock</p>
+                )}
+              </div>
+              <Button
+                variant="outline"
+                disabled={item.stock <= 0}
+                onClick={() => handleMoveToCart(item.productId)}
+              >
+                Move to cart
+              </Button>
+              <button
+                type="button"
+                onClick={() => removeSaved(item.productId)}
+                className="text-sm text-red-600 hover:underline"
+              >
+                Remove
+              </button>
+            </li>
+          ))}
+        </ul>
+      </section>
+    ) : null;
+
   if (items.length === 0) {
     return (
-      <main className="mx-auto max-w-6xl p-4 py-16 text-center">
-        <h1 className="mb-2 text-2xl font-bold">Your cart is empty</h1>
-        <p className="mb-6 text-gray-500">
-          Add something you like and it will show up here.
-        </p>
-        <Link
-          href="/"
-          className="rounded-md bg-black px-4 py-2 text-sm text-white"
-        >
-          Continue shopping
-        </Link>
+      <main className="mx-auto max-w-6xl p-4">
+        {noticeBox}
+        <div className="py-12 text-center">
+          <h1 className="mb-2 text-2xl font-bold">Your cart is empty</h1>
+          <p className="mb-6 text-gray-500">
+            Add something you like and it will show up here.
+          </p>
+          <Link
+            href="/"
+            className="rounded-md bg-black px-4 py-2 text-sm text-white"
+          >
+            Continue shopping
+          </Link>
+        </div>
+        {savedSection}
       </main>
     );
   }
@@ -72,34 +189,10 @@ export function CartView() {
     FREE_SHIPPING_THRESHOLD - (totals.subtotal - totals.discount)
   );
 
-  function changeQuantity(productId: number, stock: number, quantity: number) {
-    const result = setQuantity(productId, quantity);
-    setLimitMessages((previous) => {
-      const next = { ...previous };
-      if (result === "clamped") {
-        next[productId] = `Only ${stock} in stock, so the quantity was set to ${stock}.`;
-      } else {
-        delete next[productId];
-      }
-      return next;
-    });
-  }
-
-  function handleApplyCoupon(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    const result = validateCoupon(couponInput, rawSubtotal);
-    if (result.ok) {
-      applyCoupon(result.coupon);
-      setCouponInput("");
-      setCouponError("");
-    } else {
-      setCouponError(result.error);
-    }
-  }
-
   return (
     <main className="mx-auto max-w-6xl p-4">
       <h1 className="mb-6 text-2xl font-bold">Shopping cart ({itemCount})</h1>
+      {noticeBox}
 
       <div className="grid gap-8 md:grid-cols-[1fr_340px]">
         <ul className="space-y-4">
@@ -124,7 +217,7 @@ export function CartView() {
                 <p className="text-sm text-gray-500">
                   {money(item.price)} each
                 </p>
-                <div className="flex items-center gap-4">
+                <div className="flex flex-wrap items-center gap-4">
                   <div
                     role="group"
                     aria-label={`Quantity for ${item.title}`}
@@ -161,6 +254,13 @@ export function CartView() {
                       +
                     </button>
                   </div>
+                  <button
+                    type="button"
+                    onClick={() => handleSaveForLater(item.productId)}
+                    className="text-sm underline"
+                  >
+                    Save for later
+                  </button>
                   <button
                     type="button"
                     onClick={() => removeItem(item.productId)}
@@ -267,6 +367,8 @@ export function CartView() {
           </div>
         </aside>
       </div>
+
+      {savedSection}
     </main>
   );
 }
