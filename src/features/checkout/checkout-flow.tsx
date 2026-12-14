@@ -7,6 +7,7 @@ import { useAuthStore } from "@/store/auth-store";
 import { useCartStore } from "@/store/cart-store";
 import { useCheckoutStore } from "@/store/checkout-store";
 import { calculateTotals } from "@/lib/cart-pricing";
+import { calculateOrderTotals } from "@/lib/orders";
 import {
   DELIVERY_METHODS,
   deliveryPrice,
@@ -15,6 +16,9 @@ import {
 } from "@/lib/checkout-rules";
 import { FormField } from "@/components/form-field";
 import { Button } from "@/components/ui/button";
+import { ReviewStep } from "@/features/checkout/review-step";
+import { PaymentStep } from "@/features/checkout/payment-step";
+import { ConfirmationStep } from "@/features/checkout/confirmation-step";
 import type { Address, CheckoutStep, CustomerInfo } from "@/types/checkout";
 
 const subscribe = () => () => {};
@@ -265,74 +269,6 @@ function DeliveryStep({ standardShipping }: { standardShipping: number }) {
   );
 }
 
-function ReviewPlaceholder() {
-  const customer = useCheckoutStore((state) => state.customer);
-  const address = useCheckoutStore((state) => state.address);
-  const deliveryId = useCheckoutStore((state) => state.deliveryId);
-  const goToStep = useCheckoutStore((state) => state.goToStep);
-  const method = DELIVERY_METHODS.find((m) => m.id === deliveryId);
-
-  return (
-    <div className="space-y-5">
-      <h2 className="text-lg font-semibold">Review your details</h2>
-
-      <section className="rounded-lg border p-4 text-sm">
-        <div className="mb-1 flex items-center justify-between">
-          <h3 className="font-medium">Contact</h3>
-          <button
-            type="button"
-            onClick={() => goToStep("customer")}
-            className="underline"
-          >
-            Edit
-          </button>
-        </div>
-        <p>{customer.name}</p>
-        <p>{customer.email}</p>
-        <p>{customer.phone}</p>
-      </section>
-
-      <section className="rounded-lg border p-4 text-sm">
-        <div className="mb-1 flex items-center justify-between">
-          <h3 className="font-medium">Shipping address</h3>
-          <button
-            type="button"
-            onClick={() => goToStep("address")}
-            className="underline"
-          >
-            Edit
-          </button>
-        </div>
-        <p>{address.line1}</p>
-        {address.line2 && <p>{address.line2}</p>}
-        <p>
-          {address.city}, {address.state} {address.postalCode}
-        </p>
-      </section>
-
-      <section className="rounded-lg border p-4 text-sm">
-        <div className="mb-1 flex items-center justify-between">
-          <h3 className="font-medium">Delivery</h3>
-          <button
-            type="button"
-            onClick={() => goToStep("delivery")}
-            className="underline"
-          >
-            Edit
-          </button>
-        </div>
-        <p>
-          {method?.label} ({method?.eta})
-        </p>
-      </section>
-
-      <p className="text-sm text-gray-500">
-        The full order summary and the mock payment step come next.
-      </p>
-    </div>
-  );
-}
-
 export function CheckoutFlow() {
   // checkout data is read from localStorage, so wait until the browser has mounted
   const mounted = useSyncExternalStore(
@@ -343,7 +279,9 @@ export function CheckoutFlow() {
   const session = useAuthStore((state) => state.session);
   const items = useCartStore((state) => state.items);
   const coupon = useCartStore((state) => state.coupon);
+  const reset = useCheckoutStore((state) => state.reset);
   const step = useCheckoutStore((state) => state.step);
+  const deliveryId = useCheckoutStore((state) => state.deliveryId);
   const customer = useCheckoutStore((state) => state.customer);
   const setCustomer = useCheckoutStore((state) => state.setCustomer);
 
@@ -362,6 +300,18 @@ export function CheckoutFlow() {
     return (
       <main className="mx-auto max-w-6xl p-4">
         <p className="py-12 text-center text-gray-500">Loading checkout…</p>
+      </main>
+    );
+  }
+
+  // a finished order stays in "confirmation" until the next checkout starts
+  const currentStep: CheckoutStep =
+    step === "confirmation" && items.length > 0 ? "customer" : step;
+
+  if (currentStep === "confirmation") {
+    return (
+      <main className="mx-auto max-w-3xl p-4">
+        <ConfirmationStep />
       </main>
     );
   }
@@ -389,23 +339,42 @@ export function CheckoutFlow() {
   );
   const activeCoupon =
     coupon !== null && rawSubtotal >= coupon.minSubtotal ? coupon : null;
-  const totals = calculateTotals(items, activeCoupon);
+  const method =
+    DELIVERY_METHODS.find((m) => m.id === deliveryId) ?? DELIVERY_METHODS[0];
+  const standardShipping = calculateTotals(items, activeCoupon).shipping;
+  const totals = calculateOrderTotals(items, activeCoupon, method);
 
   return (
     <main className="mx-auto max-w-6xl p-4">
-      <h1 className="mb-4 text-2xl font-bold">Checkout</h1>
-      <StepIndicator current={step} />
+            <div className="mb-4 flex items-center justify-between gap-4">
+        <h1 className="text-2xl font-bold">Checkout</h1>
+        <button type="button" onClick={reset} className="text-sm underline">
+          Start over
+        </button>
+      </div>
+      <StepIndicator current={currentStep} />
 
       <div className="grid gap-8 md:grid-cols-[1fr_300px]">
         <div>
-          {step === "customer" && <CustomerStep />}
-          {step === "address" && <AddressStep />}
-          {step === "delivery" && (
-            <DeliveryStep standardShipping={totals.shipping} />
+          {currentStep === "customer" && <CustomerStep />}
+          {currentStep === "address" && <AddressStep />}
+          {currentStep === "delivery" && (
+            <DeliveryStep standardShipping={standardShipping} />
           )}
-          {(step === "review" ||
-            step === "payment" ||
-            step === "confirmation") && <ReviewPlaceholder />}
+          {currentStep === "review" && (
+            <ReviewStep
+              items={items}
+              totals={totals}
+              couponCode={activeCoupon?.code ?? null}
+            />
+          )}
+          {currentStep === "payment" && (
+            <PaymentStep
+              items={items}
+              totals={totals}
+              couponCode={activeCoupon?.code ?? null}
+            />
+          )}
         </div>
 
         <aside className="h-fit rounded-lg border p-4">
@@ -420,9 +389,31 @@ export function CheckoutFlow() {
               </li>
             ))}
           </ul>
-          <div className="mt-3 flex justify-between border-t pt-3 text-sm font-medium">
-            <span>Subtotal</span>
-            <span>{money(totals.subtotal)}</span>
+          <div className="mt-3 space-y-1 border-t pt-3 text-sm">
+            <div className="flex justify-between">
+              <span>Subtotal</span>
+              <span>{money(totals.subtotal)}</span>
+            </div>
+            {totals.discount > 0 && (
+              <div className="flex justify-between text-green-700">
+                <span>Discount</span>
+                <span>−{money(totals.discount)}</span>
+              </div>
+            )}
+            <div className="flex justify-between">
+              <span>Shipping</span>
+              <span>
+                {totals.shipping === 0 ? "Free" : money(totals.shipping)}
+              </span>
+            </div>
+            <div className="flex justify-between">
+              <span>Tax</span>
+              <span>{money(totals.tax)}</span>
+            </div>
+            <div className="flex justify-between border-t pt-2 font-semibold">
+              <span>Total</span>
+              <span>{money(totals.total)}</span>
+            </div>
           </div>
         </aside>
       </div>

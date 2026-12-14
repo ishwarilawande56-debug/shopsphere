@@ -1,12 +1,11 @@
 "use client";
 
-import { useEffect, useSyncExternalStore } from "react";
+import { useEffect } from "react";
 import type { ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import { useAuthStore } from "@/store/auth-store";
+import { useMounted } from "@/hooks/use-mounted";
 import type { UserRole } from "@/types/auth";
-
-const subscribe = () => () => {};
 
 interface RequireAuthProps {
   children: ReactNode;
@@ -15,11 +14,7 @@ interface RequireAuthProps {
 
 export function RequireAuth({ children, role }: RequireAuthProps) {
   const router = useRouter();
-  const mounted = useSyncExternalStore(
-    subscribe,
-    () => true,
-    () => false
-  );
+  const mounted = useMounted();
   const session = useAuthStore((state) => state.session);
   const clearSession = useAuthStore((state) => state.clearSession);
 
@@ -28,7 +23,10 @@ export function RequireAuth({ children, role }: RequireAuthProps) {
   useEffect(() => {
     if (!mounted) return;
     if (!session) {
-      router.replace("/login");
+      // remember where the person was, so login can send them back
+      // (this also restores a checkout that was interrupted by an expired session)
+      const here = window.location.pathname + window.location.search;
+      router.replace(`/login?next=${encodeURIComponent(here)}`);
     } else if (session.expiresAt < Date.now()) {
       clearSession();
     } else if (!hasRole) {

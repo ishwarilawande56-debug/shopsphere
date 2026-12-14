@@ -1,3 +1,4 @@
+import { loginLocalUser } from "@/services/local-auth";
 import type { Session, UserRole } from "@/types/auth";
 
 const BASE_URL = "https://dummyjson.com";
@@ -19,6 +20,10 @@ export async function loginRequest(
   username: string,
   password: string
 ): Promise<Session> {
+  // accounts created through the Register page live in this browser
+  const local = await loginLocalUser(username, password);
+  if (local) return local;
+
   const res = await fetch(`${BASE_URL}/auth/login`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },

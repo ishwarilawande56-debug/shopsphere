@@ -1,18 +1,36 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useProduct } from "@/hooks/use-products";
+import { useRecentlyViewedStore } from "@/store/recently-viewed-store";
+import { unitPriceOf } from "@/lib/cart-pricing";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { AddToCart } from "@/features/cart/add-to-cart";
+import { ReviewsSection } from "@/features/reviews/reviews-section";
+import { WishlistButton } from "@/features/wishlist/wishlist-button";
 
 export function ProductDetail() {
   const params = useParams<{ id: string }>();
   const id = Number(params.id);
   const { data: product, isPending, isError, error, refetch } = useProduct(id);
   const [selectedImage, setSelectedImage] = useState(0);
+  const recordView = useRecentlyViewedStore((state) => state.record);
+
+  // remember this product for "Recently viewed" and for recommendations
+  useEffect(() => {
+    if (!product) return;
+    recordView({
+      productId: product.id,
+      title: product.title,
+      thumbnail: product.thumbnail,
+      category: product.category,
+      tags: product.tags,
+      price: unitPriceOf(product.price, product.discountPercentage),
+    });
+  }, [product, recordView]);
 
   if (isPending) {
     return (
@@ -139,6 +157,10 @@ export function ProductDetail() {
 
           <AddToCart product={product} />
 
+          <div>
+            <WishlistButton product={product} showLabel />
+          </div>
+
           <dl className="mt-2 space-y-1 text-sm text-gray-600">
             {product.shippingInformation && (
               <div>
@@ -162,31 +184,7 @@ export function ProductDetail() {
         </div>
       </div>
 
-      <section className="mt-12" aria-labelledby="reviews-heading">
-        <h2 id="reviews-heading" className="mb-4 text-xl font-semibold">
-          Customer reviews
-        </h2>
-        {reviews.length === 0 ? (
-          <p className="text-gray-500">No reviews yet.</p>
-        ) : (
-          <ul className="space-y-4">
-            {reviews.map((review, index) => (
-              <li key={index} className="rounded-lg border p-4">
-                <p className="text-sm font-medium">
-                  {review.reviewerName}
-                  <span className="ml-2 font-normal text-gray-500">
-                    {"★".repeat(review.rating)}
-                  </span>
-                </p>
-                <p className="mt-1 text-gray-700">{review.comment}</p>
-                <p className="mt-1 text-xs text-gray-400">
-                  {new Date(review.date).toLocaleDateString()}
-                </p>
-              </li>
-            ))}
-          </ul>
-        )}
-      </section>
+      <ReviewsSection productId={product.id} catalogueReviews={reviews} />
     </main>
   );
 }

@@ -1,4 +1,5 @@
 import { ProductList } from "@/features/products/product-list";
+import { RecentlyViewedRail } from "@/features/products/recently-viewed-rail";
 
 export default function HomePage() {
   return (
@@ -9,6 +10,7 @@ export default function HomePage() {
           Personalized shopping, powered by intelligence
         </p>
       </section>
+      <RecentlyViewedRail />
       <ProductList />
     </main>
   );
