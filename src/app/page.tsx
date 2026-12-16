@@ -1,5 +1,6 @@
 import { ProductList } from "@/features/products/product-list";
 import { RecentlyViewedRail } from "@/features/products/recently-viewed-rail";
+import { RecommendationRails } from "@/features/recommendations/recommendation-rails";
 
 export default function HomePage() {
   return (
@@ -12,6 +13,7 @@ export default function HomePage() {
       </section>
       <RecentlyViewedRail />
       <ProductList />
+      <RecommendationRails />
     </main>
   );
 }
