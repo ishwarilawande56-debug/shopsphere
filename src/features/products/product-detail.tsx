@@ -11,6 +11,7 @@ import { Button } from "@/components/ui/button";
 import { AddToCart } from "@/features/cart/add-to-cart";
 import { ReviewsSection } from "@/features/reviews/reviews-section";
 import { WishlistButton } from "@/features/wishlist/wishlist-button";
+import { RecommendationRails } from "@/features/recommendations/recommendation-rails";
 
 export function ProductDetail() {
   const params = useParams<{ id: string }>();
@@ -185,6 +186,7 @@ export function ProductDetail() {
       </div>
 
       <ReviewsSection productId={product.id} catalogueReviews={reviews} />
+            <RecommendationRails currentId={product.id} />
     </main>
   );
 }
