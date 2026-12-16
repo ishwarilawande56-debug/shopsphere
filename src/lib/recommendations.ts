@@ -1,147 +1,78 @@
-// Rule-based recommendation engine. Pure TypeScript: no React, no fetching.
+// Mock recommendation engine (PRD 6): pure scoring and strategies, no React.
 import type { Product } from "@/types/product";
 
 export interface Signals {
-  cartIds: number[];
-  orderedIds: number[];
   currentId?: number;
-}
-
-interface Context {
-  catalogue: Product[];
-  current?: Product;
-  cart: Product[];
-  ordered: Product[];
+  viewedIds: number[];
+  wishlistIds: number[];
+  cartIds: number[];
+  orders: number[][];
 }
 
 export interface Rail {
   id: string;
   title: string;
-  reason: string;
   products: Product[];
 }
 
-interface Strategy {
-  id: string;
-  title: string;
-  reason: string;
-  // higher score = better match, 0 = do not show
-  score: (product: Product, context: Context) => number;
-}
+// every component is 0-1 before weighting (document these in README)
+export const WEIGHTS = { category: 3, price: 2, tags: 2, rating: 1, viewed: 1.5, wishlist: 1.5, cart: 1.5 };
 
-const sharedTags = (a: Product, others: Product[]) =>
-  a.tags.filter((tag) => others.some((o) => o.tags.includes(tag))).length;
+const related = (p: Product, list: Product[]) =>
+  list.length === 0
+    ? 0
+    : list.filter((o) => o.category === p.category || o.tags.some((t) => p.tags.includes(t))).length / list.length;
 
-const sameCategory = (a: Product, others: Product[]) =>
-  others.some((o) => o.category === a.category);
+export function getRecommendations(all: Product[], s: Signals, maxRails = 3): Rail[] {
+  const pick = (ids: number[]) =>
+    ids.flatMap((id) => all.find((p) => p.id === id) ?? []);
+  const current = all.find((p) => p.id === s.currentId);
+  const viewed = pick(s.viewedIds);
+  const wishlist = pick(s.wishlistIds);
+  const cart = pick(s.cartIds);
+  const bought = pick(s.orders.flat());
+  const seeds = current ? [current] : [...viewed, ...wishlist, ...cart, ...bought];
+  const avgPrice = seeds.length ? seeds.reduce((t, p) => t + p.price, 0) / seeds.length : 0;
 
-const STRATEGIES: Strategy[] = [
-  {
-    id: "similar",
-    title: "Similar products",
-    reason: "Same category or tags as this item",
-    score: (p, { current }) =>
-      current && (sameCategory(p, [current]) || sharedTags(p, [current]) > 0)
-        ? (sameCategory(p, [current]) ? 10 : 0) +
-          sharedTags(p, [current]) * 3 +
-          p.rating
-        : 0,
-  },
-  {
-    id: "same-brand",
-    title: "More from this brand",
-    reason: "Made by the same brand",
-    score: (p, { current }) =>
-      current?.brand && p.brand === current.brand ? p.rating : 0,
-  },
-  {
-    id: "price-range",
-    title: "In the same price range",
-    reason: "Within 25% of this price, same category",
-    score: (p, { current }) =>
-      current &&
-      p.category === current.category &&
-      Math.abs(p.price - current.price) <= current.price * 0.25
-        ? p.rating
-        : 0,
-  },
-  {
-    id: "cart-addons",
-    title: "Goes with your cart",
-    reason: "Lower-priced items related to your cart",
-    score: (p, { cart }) =>
-      cart.length > 0 &&
-      sameCategory(p, cart) &&
-      p.price <= Math.max(...cart.map((c) => c.price))
-        ? sharedTags(p, cart) * 3 + p.rating
-        : 0,
-  },
-  {
-    id: "past-orders",
-    title: "Based on your orders",
-    reason: "Related to things you ordered",
-    score: (p, { ordered }) =>
-      sameCategory(p, ordered) ? sharedTags(p, ordered) * 3 + p.rating : 0,
-  },
-  {
-    id: "top-rated",
-    title: "Top rated",
-    reason: "Rated 4.5 or higher",
-    score: (p) => (p.rating >= 4.5 ? p.rating : 0),
-  },
-  {
-    id: "best-deals",
-    title: "Best deals",
-    reason: "15% off or more",
-    score: (p) => (p.discountPercentage >= 15 ? p.discountPercentage : 0),
-  },
-  {
-    id: "budget",
-    title: "Under $20",
-    reason: "Good ratings at a low price",
-    score: (p) => (p.price < 20 ? p.rating : 0),
-  },
-  {
-    id: "selling-fast",
-    title: "Selling fast",
-    reason: "Only a few left in stock",
-    score: (p) => (p.stock <= 10 ? p.rating : 0),
-  },
-];
+  const score = (p: Product) =>
+    WEIGHTS.category * (seeds.length ? seeds.filter((x) => x.category === p.category).length / seeds.length : 0) +
+    WEIGHTS.price * (avgPrice ? Math.max(0, 1 - Math.abs(p.price - avgPrice) / avgPrice) : 0) +
+    WEIGHTS.tags * (p.tags.length ? p.tags.filter((t) => seeds.some((x) => x.tags.includes(t))).length / p.tags.length : 0) +
+    WEIGHTS.rating * (p.rating / 5) +
+    WEIGHTS.viewed * related(p, viewed) +
+    WEIGHTS.wishlist * related(p, wishlist) +
+    WEIGHTS.cart * related(p, cart);
 
-export function getRecommendations(
-  catalogue: Product[],
-  signals: Signals,
-  maxRails = 3,
-  perRail = 4
-): Rail[] {
-  const find = (ids: number[]) => catalogue.filter((p) => ids.includes(p.id));
-  const context: Context = {
-    catalogue,
-    current: catalogue.find((p) => p.id === signals.currentId),
-    cart: find(signals.cartIds),
-    ordered: find(signals.orderedIds),
-  };
+  const together = new Set(
+    s.orders.filter((o) => current && o.includes(current.id)).flat()
+  );
+  const topCategory = viewed[0]?.category;
 
-  // never recommend what is on screen or already in the cart,
-  // and never repeat a product across rails
-  const used = new Set<number>(signals.cartIds);
-  if (signals.currentId) used.add(signals.currentId);
+  type Strategy = [string, string, boolean, (p: Product) => boolean, ((p: Product) => number)?];
+  // order = priority. Recently Viewed (strategy 1) has its own rail.
+  const strategies: Strategy[] = [
+    ["similar", "Similar Products", !!current, (p) => p.category === current?.category || p.tags.some((t) => current?.tags.includes(t))],
+    ["bought-together", "Frequently Bought Together", together.size > 1, (p) => together.has(p.id)],
+    ["cart", "Goes With Your Cart", !current && cart.length > 0, (p) => related(p, cart) > 0],
+    ["for-you", "Recommended For You", !current && seeds.length > 0, () => true],
+    ["wishlist", "Inspired By Your Wishlist", !current && wishlist.length > 0, (p) => related(p, wishlist) > 0],
+    ["category", `Because You Viewed ${viewed[0]?.title ?? ""}`, !current && !!topCategory, (p) => p.category === topCategory],
+    ["price", "In Your Price Range", !current && avgPrice > 0, (p) => Math.abs(p.price - avgPrice) <= avgPrice * 0.3],
+    // mock popularity: rating plus discount
+    ["trending", "Trending Products", !current, () => true, (p) => p.rating * 20 + p.discountPercentage],
+  ];
 
+  const used = new Set([...s.cartIds, s.currentId ?? -1]);
   const rails: Rail[] = [];
-  for (const { id, title, reason, score } of STRATEGIES) {
-    if (rails.length >= maxRails) break;
-    const products = catalogue
-      .filter((p) => p.stock > 0 && !used.has(p.id))
-      .map((product) => ({ product, value: score(product, context) }))
-      .filter((entry) => entry.value > 0)
-      .sort((a, b) => b.value - a.value)
-      .slice(0, perRail)
-      .map((entry) => entry.product);
-
-    if (products.length === 0) continue;
+  for (const [id, title, active, match, rank = score] of strategies) {
+    if (!active || rails.length >= maxRails) continue;
+    const products = all
+      .filter((p) => p.stock > 0 && !used.has(p.id) && match(p))
+      .sort((a, b) => rank(b) - rank(a))
+      .slice(0, 4);
+    if (!products.length) continue;
     products.forEach((p) => used.add(p.id));
-    rails.push({ id, title, reason, products });
+    rails.push({ id, title, products });
   }
   return rails;
 }

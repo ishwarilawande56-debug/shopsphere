@@ -9,37 +9,21 @@ export function RecommendationRails({ currentId }: { currentId?: number }) {
   const mounted = useMounted();
   const { rails, isPending, isError, refetch } = useRecommendations(currentId);
 
-  if (!mounted || isPending) {
+  if (!mounted || isPending) return <p className="p-4 text-center text-sm">Loading recommendations…</p>;
+  if (isError)
     return (
-      <p className="p-4 text-center text-sm text-gray-500">
-        Loading recommendations…
-      </p>
-    );
-  }
-
-  if (isError) {
-    return (
-      <div role="alert" className="p-4 text-center text-sm">
-        <p className="mb-2">Could not load recommendations.</p>
-        <Button variant="outline" onClick={() => refetch()}>
-          Try again
-        </Button>
+      <div role="alert" className="p-4 text-center">
+        <Button variant="outline" onClick={() => refetch()}>Retry recommendations</Button>
       </div>
     );
-  }
 
   return (
     <div className="mx-auto max-w-6xl space-y-8 p-4">
       {rails.map((rail) => (
-        <section key={rail.id} aria-labelledby={`rail-${rail.id}`}>
-          <h2 id={`rail-${rail.id}`} className="text-xl font-semibold">
-            {rail.title}
-          </h2>
-          <p className="mb-3 text-sm text-gray-500">{rail.reason}</p>
+        <section key={rail.id}>
+          <h2 className="mb-3 text-xl font-semibold">{rail.title}</h2>
           <div className="grid grid-cols-2 gap-4 md:grid-cols-4">
-            {rail.products.map((product) => (
-              <ProductCard key={product.id} product={product} />
-            ))}
+            {rail.products.map((p) => <ProductCard key={p.id} product={p} />)}
           </div>
         </section>
       ))}
