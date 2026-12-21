@@ -2,7 +2,7 @@
 
 A personalized e-commerce web app built for the internship PRD. It is a frontend-only project: product data comes from the free DummyJSON API, and everything else (cart, orders, users, reviews) is saved in the browser. No paid service, backend or real payment is used.
 
-**Live URL:** https://shopsphere-xxxx.vercel.app
+**Live URL:** https://shopsphere-pi-ecru.vercel.app
 
 
 ## Tech stack
