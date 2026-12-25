@@ -64,7 +64,12 @@ export function ShoppingAssistant() {
           <div key={i} className={m.from === "user" ? "ml-10 rounded-lg bg-black p-2 text-white" : "mr-6 rounded-lg bg-gray-100 p-2"}>
             <p>{m.text}</p>
             {m.products?.map((p) => (
-              <Link key={p.id} href={`/products/${p.id}`} className="mt-2 block rounded border bg-white p-2">
+              <Link
+                key={p.id}
+                href={`/products/${p.id}`}
+                onClick={() => setOpen(false)}
+                className="mt-2 block rounded border bg-white p-2"
+              >
                 {p.title} · ${p.price.toFixed(2)} · ★ {p.rating.toFixed(1)}
               </Link>
             ))}
