@@ -13,4 +13,9 @@ Tool: Vitest. Run with `npm test`.
 
 **Manual checks done:** login and register, search and filters, stock limit in cart, price-change warning, checkout validation, payment declined and approved, order tracking, wishlist, reviews, admin pages.
 
-**Not done yet:** React Testing Library component tests and a Playwright end-to-end test (listed in the PRD).
+**Not done yet:** React Testing Library component tests (listed in the PRD).
+**End-to-end tests (Playwright):** 2 tests, both passed.
+- A customer opens a product, adds it to the cart, and the cart shows 1 item.
+- Login shows an error for a wrong password.
+
+Run with `npx playwright test`.
