@@ -3,5 +3,9 @@ import { defineConfig } from "vitest/config";
 
 export default defineConfig({
   resolve: { alias: { "@": path.resolve(__dirname, "src") } },
-  test: { environment: "node", include: ["tests/**/*.test.ts"] },
+  esbuild: { jsx: "automatic" },
+  test: {
+    environment: "node",
+    include: ["tests/unit/**/*.test.ts", "tests/component/**/*.test.tsx"],
+  },
 });

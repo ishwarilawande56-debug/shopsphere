@@ -9,7 +9,7 @@ Tool: Vitest. Run with `npm test`.
 | `tests/unit/recommendations.test.ts` | Similar products, current item and out-of-stock excluded, new-visitor fallback |
 | `tests/unit/assistant.test.ts` | Topic and budget parsing, rupee conversion, follow-up "cheaper", unclear input |
 
-**Result of the last run:** 4 test files, 17 tests, all passed (Vitest).
+**Result of the last run:** 6 test files, 22 unit and component tests passed (Vitest), plus 2 Playwright end-to-end tests passed.
 
 **Manual checks done:** login and register, search and filters, stock limit in cart, price-change warning, checkout validation, payment declined and approved, order tracking, wishlist, reviews, admin pages.
 
@@ -19,3 +19,6 @@ Tool: Vitest. Run with `npm test`.
 - Login shows an error for a wrong password.
 
 Run with `npx playwright test`.
+**Component tests (React Testing Library):** 5 tests, all passed.
+- `tests/component/form-field.test.tsx`: label, typing, error message and invalid state
+- `tests/component/add-to-cart.test.tsx`: adds to cart, respects stock, out-of-stock button
